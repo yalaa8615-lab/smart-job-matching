@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import re
+from urllib.parse import quote_plus
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -172,6 +173,138 @@ def make_roadmap(missing_skills):
         })
 
     return roadmap
+
+
+
+# -----------------------------
+# Learning Resources
+# -----------------------------
+
+# project idea + estimated weeks (for a beginner studying part-time)
+SKILL_GUIDE = {
+    "HTML": ("Build a personal portfolio page with 3 sections.", 1),
+    "CSS": ("Style your portfolio page and make it look professional.", 2),
+    "JavaScript": ("Build a to-do list app with add, delete and filter.", 4),
+    "React": ("Rebuild your to-do app as a React app with components.", 4),
+    "Responsive Design": ("Make your portfolio fully responsive on mobile.", 1),
+    "Git": ("Put all your projects on GitHub with clear commits.", 1),
+    "Bootstrap": ("Redesign a landing page using Bootstrap components.", 1),
+    "Python": ("Write a small script that cleans and summarizes a CSV file.", 4),
+    "Django": ("Build a blog with login and CRUD using Django.", 5),
+    "Flask": ("Build a small REST API for notes using Flask.", 3),
+    "SQL": ("Analyze a sales database using joins, CTEs and window functions.", 3),
+    "REST APIs": ("Build and test a simple API with Postman.", 2),
+    "Pandas": ("Clean and analyze a Kaggle dataset using Pandas.", 3),
+    "Excel": ("Build a sales dashboard with PivotTables and charts.", 2),
+    "Power BI": ("Create an interactive Power BI dashboard from a public dataset.", 3),
+    "Data Visualization": ("Tell a data story with 5 clear charts on one dataset.", 2),
+    "Flutter": ("Build a simple notes app with Flutter.", 6),
+    "Dart": ("Solve 20 small problems in Dart to learn the basics.", 2),
+    "Firebase": ("Add login and a database to a small app with Firebase.", 2),
+    "Linux": ("Set up an Ubuntu VM and automate tasks with shell scripts.", 2),
+    "Docker": ("Containerize one of your projects with a Dockerfile.", 2),
+    "Kubernetes": ("Deploy a small app on a local cluster (minikube).", 4),
+    "AWS": ("Host a static website on S3 and launch an EC2 instance.", 4),
+    "CI/CD": ("Add a GitHub Actions pipeline that tests your project.", 2),
+    "Machine Learning": ("Train and evaluate a classification model on a Kaggle dataset.", 6),
+    "TensorFlow": ("Build an image classifier with TensorFlow.", 4),
+    "Deep Learning": ("Train a small neural network and compare it with a baseline.", 6),
+    "NumPy": ("Re-implement basic statistics functions using NumPy arrays.", 1),
+    "Figma": ("Design a mobile app screen set in Figma.", 2),
+    "User Research": ("Interview 5 users and write a short findings report.", 2),
+    "Wireframing": ("Create wireframes for a full app flow.", 1),
+    "Prototyping": ("Make a clickable prototype of your wireframes.", 2),
+    "Networking": ("Build a small network lab and explain each layer.", 4),
+    "Security": ("Complete beginner rooms on TryHackMe.", 4),
+    "Testing": ("Write a test plan and test cases for a real website.", 2),
+    "Selenium": ("Automate a login flow test with Selenium.", 3),
+    "Automation": ("Automate a repetitive task with Python scripts.", 3),
+    "Database Management": ("Design a normalized database with backup and restore.", 4),
+    "MySQL": ("Create a MySQL database for a small store with queries.", 3),
+    "PostgreSQL": ("Set up PostgreSQL and optimize 3 slow queries.", 3),
+}
+
+# free official / well-known courses (only links that are stable)
+FREE_COURSES = {
+    "Python": ("Kaggle Learn: Python", "https://www.kaggle.com/learn/python"),
+    "Pandas": ("Kaggle Learn: Pandas", "https://www.kaggle.com/learn/pandas"),
+    "SQL": ("Kaggle Learn: Intro to SQL", "https://www.kaggle.com/learn/intro-to-sql"),
+    "Machine Learning": ("Kaggle Learn: Intro to ML", "https://www.kaggle.com/learn/intro-to-machine-learning"),
+    "Data Visualization": ("Kaggle Learn: Data Visualization", "https://www.kaggle.com/learn/data-visualization"),
+    "HTML": ("freeCodeCamp", "https://www.freecodecamp.org/learn"),
+    "CSS": ("freeCodeCamp", "https://www.freecodecamp.org/learn"),
+    "JavaScript": ("freeCodeCamp", "https://www.freecodecamp.org/learn"),
+    "React": ("freeCodeCamp", "https://www.freecodecamp.org/learn"),
+}
+
+
+def resource_links(skill):
+    q = quote_plus(skill)
+    links = [
+        ("▶️ YouTube (English)", f"https://www.youtube.com/results?search_query={quote_plus(skill + ' full course for beginners')}"),
+        ("▶️ YouTube (عربي)", f"https://www.youtube.com/results?search_query={quote_plus('شرح ' + skill + ' كامل')}"),
+        ("🎓 Coursera", f"https://www.coursera.org/search?query={q}"),
+        ("📘 Udemy", f"https://www.udemy.com/courses/search/?q={q}"),
+    ]
+    if skill in FREE_COURSES:
+        label, url = FREE_COURSES[skill]
+        links.insert(0, (f"🆓 {label}", url))
+    return links
+
+
+def show_learning_plan(missing, selected_job):
+
+    if not missing:
+        st.success("No missing skills. Great job!")
+        return
+
+    order = {"High": 0, "Medium": 1, "Low": 2}
+    ranked = sorted(
+        missing,
+        key=lambda skill: order.get(skill_priority.get(skill, "Medium"), 1)
+    )
+
+    total_weeks = sum(SKILL_GUIDE.get(skill, ("", 2))[1] for skill in ranked)
+
+    col1, col2 = st.columns(2)
+    col1.metric("Skills to learn", len(ranked))
+    col2.metric("Estimated time", f"~{total_weeks} weeks")
+    st.caption(
+        "Estimates assume a beginner studying part-time. "
+        "Start with the High priority skills first."
+    )
+
+    plan_lines = [f"Learning plan for: {selected_job}", ""]
+
+    for number, skill in enumerate(ranked, start=1):
+        priority = skill_priority.get(skill, "Medium")
+        project, weeks = SKILL_GUIDE.get(
+            skill,
+            (f"Build a small project that uses {skill}.", 2)
+        )
+        icon = {"High": "🔴", "Medium": "🟡", "Low": "🟢"}.get(priority, "🟡")
+
+        with st.expander(
+            f"{number}. {skill}  ·  {icon} {priority}  ·  ~{weeks} wk"
+        ):
+            st.markdown(f"**💡 Project to add to your CV:** {project}")
+            st.markdown("**Where to learn:**")
+
+            links = resource_links(skill)
+            cols = st.columns(len(links))
+            for col, (label, url) in zip(cols, links):
+                col.link_button(label, url, use_container_width=True)
+
+        plan_lines.append(f"{number}. {skill} ({priority}, ~{weeks} weeks)")
+        plan_lines.append(f"   Project: {project}")
+        plan_lines.append("")
+
+    st.download_button(
+        "⬇️ Download my learning plan",
+        data="\n".join(plan_lines),
+        file_name="HirePath_Learning_Plan.txt",
+        mime="text/plain"
+    )
 
 
 # -----------------------------
@@ -346,20 +479,9 @@ elif page == "CV Analysis":
                         hide_index=True
                     )
 
-                    st.subheader("📚 Recommended Learning Roadmap")
+                    st.subheader("📚 Learning Plan for Your Missing Skills")
 
-                    roadmap = make_roadmap(missing)
-
-                    if roadmap:
-                        st.dataframe(
-                            pd.DataFrame(roadmap),
-                            use_container_width=True,
-                            hide_index=True
-                        )
-                    else:
-                        st.success(
-                            "No missing skills. Great job!"
-                        )
+                    show_learning_plan(missing, selected_job)
 
                     st.divider()
 
