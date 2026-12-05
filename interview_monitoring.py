@@ -1,4 +1,3 @@
-
 import os
 import time
 import threading
@@ -669,21 +668,52 @@ def create_pdf_report(job, answers, events):
 
 
 # =====================================
-# 7. INTERVIEW QUESTIONS PAGE
+# 7. INTERVIEW PAGE UI
 # =====================================
 
-def show_questions_section(camera_running):
+INTERVIEW_CSS = """
+<style>
+.iv-banner {
+    background: linear-gradient(135deg, #172554 0%, #1d4ed8 100%);
+    border-radius: 16px; padding: 1.6rem 2rem; margin-bottom: 1.2rem;
+}
+.iv-banner h1 { color: #ffffff; margin: 0 0 .3rem 0; font-size: 1.9rem; }
+.iv-banner p  { color: #dbeafe; margin: 0; font-size: 1rem; line-height: 1.55; }
 
-    st.divider()
-    st.header("AI Interview Questions")
-    st.write("Your camera stays on while your spoken answer appears on screen in real time.")
+.iv-question {
+    background: #ffffff; border: 1px solid #e2e8f0; border-left: 5px solid #1d4ed8;
+    border-radius: 12px; padding: 1.1rem 1.3rem; margin: .6rem 0 1rem 0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+}
+.iv-question .iv-label {
+    color: #64748b; font-size: .78rem; text-transform: uppercase;
+    letter-spacing: .06em; margin-bottom: .3rem;
+}
+.iv-question .iv-text { color: #172554; font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
+
+.iv-chip {
+    display: inline-block; padding: .2rem .75rem; border-radius: 999px;
+    font-size: .8rem; font-weight: 600; margin-bottom: .6rem;
+}
+.iv-chip.ok   { background: #dcfce7; color: #166534; }
+.iv-chip.wait { background: #fef3c7; color: #92400e; }
+.iv-chip.off  { background: #e2e8f0; color: #475569; }
+</style>
+"""
+
+
+def _chip(text, kind):
+    return f'<span class="iv-chip {kind}">{escape(text)}</span>'
+
+
+def show_questions_section(camera_running, selected_job):
 
     if not camera_running:
-        st.info("Start the camera and microphone above to begin answering interview questions.")
+        st.info(
+            "Start the camera and microphone on the left to begin "
+            "answering the interview questions."
+        )
         return
-
-    jobs = list(QUESTION_BANK.keys())
-    selected_job = st.selectbox("Choose Job Position", jobs, key="interview_selected_job")
 
     if "interview_answers" not in st.session_state:
         st.session_state.interview_answers = {}
@@ -701,16 +731,24 @@ def show_questions_section(camera_running):
     answers = answers_by_job[selected_job]
     questions = QUESTION_BANK[selected_job]
     index = max(0, min(st.session_state.interview_question_index, len(questions) - 1))
-    st.progress((index + 1) / len(questions))
-    st.caption(f"Question {index + 1} of {len(questions)}")
     question = questions[index]
-    st.subheader(question["question"])
 
-    st.info("Choose the language you are speaking. Your words will appear below while you talk.")
+    # ---- question card
+    st.progress((index + 1) / len(questions))
+    st.markdown(
+        f"""
+        <div class="iv-question">
+            <div class="iv-label">Question {index + 1} of {len(questions)}</div>
+            <div class="iv-text">{escape(question["question"])}</div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    # ---- language + start / stop
     language = st.selectbox(
         "Spoken language",
         options=["English", "العربية"],
-        format_func=lambda value: "English" if value == "English" else "العربية",
         key=f"speech_language_{selected_job}_{index}"
     )
     language_code = "en-US" if language == "English" else "ar-EG"
@@ -726,8 +764,9 @@ def show_questions_section(camera_running):
     col_start, col_stop = st.columns(2)
     with col_start:
         if st.button(
-            "Start Live Transcription",
+            "🎙️ Start Speaking",
             type="primary",
+            use_container_width=True,
             disabled=st.session_state[speech_active_key],
             key=f"start_live_speech_{selected_job}_{index}"
         ):
@@ -735,12 +774,18 @@ def show_questions_section(camera_running):
             st.rerun()
     with col_stop:
         if st.button(
-            "Stop Speaking",
+            "⏹️ Stop",
+            use_container_width=True,
             disabled=not st.session_state[speech_active_key],
             key=f"stop_live_speech_{selected_job}_{index}"
         ):
             st.session_state[speech_active_key] = False
             st.rerun()
+
+    if st.session_state[speech_active_key]:
+        st.markdown(_chip("● Listening...", "ok"), unsafe_allow_html=True)
+    else:
+        st.markdown(_chip("Not recording", "off"), unsafe_allow_html=True)
 
     speech_result = LIVE_SPEECH(
         active=st.session_state[speech_active_key],
@@ -758,47 +803,53 @@ def show_questions_section(camera_running):
             st.session_state[transcript_key] = combined_text
             answers[index] = combined_text
         if status == "unsupported":
-            st.error("Live speech recognition is not supported in this browser. Please open the app in Google Chrome or Microsoft Edge.")
+            st.error("Live speech recognition is not supported in this browser. Please use Google Chrome or Microsoft Edge.")
         elif status == "permission_denied":
             st.error("Microphone permission was blocked. Allow microphone access in your browser, then try again.")
         elif status == "no_speech":
             st.warning("No speech detected yet. Check your microphone and speak clearly.")
         elif status == "error":
-            st.warning("Speech recognition stopped unexpectedly. Press Start Live Transcription to try again.")
+            st.warning("Speech recognition stopped unexpectedly. Press Start Speaking to try again.")
 
     current_transcript = st.session_state.get(transcript_key, "")
-    st.subheader("Your answer — live transcript")
-    if current_transcript:
-        st.text_area(
-            "Words recognized from your voice",
-            value=current_transcript,
-            height=180,
-            disabled=True,
-            key=f"transcript_display_{selected_job}_{index}"
-        )
-    else:
-        st.info("Your spoken words will appear here. Press Start Live Transcription and begin speaking.")
+    if not current_transcript:
+        st.caption("Your spoken words will appear in the live transcript above while you talk.")
+
+    # ---- navigation
+    st.write("")
+    is_last = index == len(questions) - 1
 
     if st.button(
-        "Save Answer & Next" if index < len(questions) - 1 else "Save Final Answer",
+        "Save Final Answer ✅" if is_last else "Save Answer & Next ➡️",
         type="primary",
+        use_container_width=True,
         disabled=not current_transcript.strip(),
         key=f"save_live_transcript_{selected_job}_{index}"
     ):
         st.session_state[speech_active_key] = False
         answers[index] = current_transcript.strip()
-        if index < len(questions) - 1:
+        if not is_last:
             st.session_state.interview_question_index += 1
         st.rerun()
 
-    col1, col2 = st.columns(2)
-    with col1:
-        if index > 0 and st.button("Previous Question", key=f"previous_{selected_job}_{index}"):
+    col_prev, col_skip = st.columns(2)
+    with col_prev:
+        if st.button(
+            "⬅️ Previous",
+            use_container_width=True,
+            disabled=index == 0,
+            key=f"previous_{selected_job}_{index}"
+        ):
             st.session_state[speech_active_key] = False
             st.session_state.interview_question_index -= 1
             st.rerun()
-    with col2:
-        if index < len(questions) - 1 and st.button("Skip Question", key=f"skip_{selected_job}_{index}"):
+    with col_skip:
+        if st.button(
+            "Skip ⏭️",
+            use_container_width=True,
+            disabled=is_last,
+            key=f"skip_{selected_job}_{index}"
+        ):
             st.session_state[speech_active_key] = False
             st.session_state.interview_question_index += 1
             st.rerun()
@@ -806,16 +857,114 @@ def show_questions_section(camera_running):
     answered_count = sum(1 for value in answers.values() if value.strip())
     st.caption(f"Answers saved: {answered_count}/{len(questions)}")
     if answered_count == len(questions):
-        st.success("You have answered all interview questions!")
-    if answered_count > 0:
-        st.subheader("Preliminary Answer Evaluation")
-        for question_index, item in enumerate(questions):
-            answer = answers.get(question_index, "")
-            if answer.strip():
-                score, matched, feedback = evaluate_answer(answer, item["keywords"])
-                with st.expander(f"Question {question_index + 1} - Score: {score}/100"):
-                    st.write(feedback)
-                    st.write("Matched keywords:", ", ".join(matched) if matched else "None")
+        st.success("You have answered all questions. Open the Results tab to see your score.")
+
+
+def show_results_section(selected_job):
+
+    questions = QUESTION_BANK[selected_job]
+    answers = st.session_state.get("interview_answers", {}).get(selected_job, {})
+
+    results = []
+    for i, item in enumerate(questions):
+        answer = answers.get(i, "")
+        if answer.strip():
+            score, matched, feedback = evaluate_answer(answer, item["keywords"])
+            results.append((i, item, answer, score, matched, feedback))
+
+    if not results:
+        st.info("Answer at least one question to see your results here.")
+        return
+
+    average = sum(r[3] for r in results) / len(results)
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Average Score", f"{average:.0f}/100")
+    c2.metric("Answered", f"{len(results)}/{len(questions)}")
+    c3.metric("Best Answer", f"{max(r[3] for r in results)}/100")
+
+    st.write("")
+
+    for i, item, answer, score, matched, feedback in results:
+        with st.container(border=True):
+            st.markdown(f"**Q{i + 1}. {item['question']}**")
+            st.progress(score / 100, text=f"{score}/100")
+            st.caption(feedback)
+            st.write(
+                "**Matched keywords:** "
+                + (", ".join(matched) if matched else "None")
+            )
+            with st.expander("Your answer"):
+                st.write(answer)
+
+
+def show_monitoring_section(events):
+
+    completed_events = [event for event in events if event["finished"]]
+    total_duration = sum(event["duration"] for event in completed_events)
+    average_duration = (
+        total_duration / len(completed_events) if completed_events else 0
+    )
+
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Looking Away Events", len(events))
+    col2.metric("Total Away Time", f"{total_duration:.1f} sec")
+    col3.metric("Average Duration", f"{average_duration:.1f} sec")
+
+    if not events:
+        st.success("No looking-away events have been recorded.")
+        return
+
+    st.write("")
+    st.dataframe(
+        pd.DataFrame([
+            {
+                "Event": i + 1,
+                "Date & Time": event["time"],
+                "Duration": (
+                    f"{event['duration']:.1f} sec"
+                    if event["finished"] else "Ongoing"
+                ),
+            }
+            for i, event in enumerate(events)
+        ]),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.subheader("Captured Screenshots")
+    for i, event in enumerate(events):
+        with st.expander(f"Event {i + 1} - {event['time']}"):
+            st.image(
+                event["image"],
+                caption="Captured interview frame",
+                width=450
+            )
+
+
+def show_report_section(selected_job, events):
+
+    answers = st.session_state.get("interview_answers", {}).get(selected_job, {})
+
+    st.write(
+        "Download a PDF with your answers, scores and the monitoring events "
+        "recorded during this session."
+    )
+
+    pdf_bytes = create_pdf_report(selected_job, answers, events)
+
+    st.download_button(
+        label="📄 Download Interview Report (PDF)",
+        data=pdf_bytes,
+        file_name="HIRE_PATH_Interview_Report.pdf",
+        mime="application/pdf",
+        type="primary"
+    )
+
+    st.caption(
+        "The report and screenshots are stored in application memory "
+        "during this session only."
+    )
 
 
 # =====================================
@@ -824,177 +973,84 @@ def show_questions_section(camera_running):
 
 def show_interview_page():
 
-    st.title("AI Mock Interview")
+    st.markdown(INTERVIEW_CSS, unsafe_allow_html=True)
 
-    st.write(
-        "Welcome to HIRE BATH Interview Monitoring System"
-    )
-
-    st.info(
-        "The system monitors face direction. "
-        "Looking away is an indicator, not proof of cheating."
+    st.markdown(
+        """
+        <div class="iv-banner">
+            <h1>🎤 AI Mock Interview</h1>
+            <p>Practice role-specific questions by voice, get instant scored
+            feedback, and download a full interview report.</p>
+        </div>
+        """,
+        unsafe_allow_html=True
     )
 
     if not os.path.isfile(MODEL_PATH):
-
-        st.error(
-            "Face Landmarker model file was not found."
-        )
+        st.error("Face Landmarker model file was not found.")
         return
 
     if "interview_monitor" not in st.session_state:
-
         st.session_state.interview_monitor = InterviewMonitor()
-
     monitor = st.session_state.interview_monitor
 
-    consent = st.checkbox(
-        "I consent to camera monitoring and using my microphone for live speech recognition during this interview."
+    # ---- setup
+    selected_job = st.selectbox(
+        "Job position",
+        list(QUESTION_BANK.keys()),
+        key="interview_selected_job"
     )
 
-    camera_running = False
-    if consent:
-        st.subheader("Live Interview Camera + Microphone")
-        webrtc_ctx = webrtc_streamer(
-            key="hire_bath_interview_av",
-            mode=WebRtcMode.SENDRECV,
-            rtc_configuration=RTC_CONFIGURATION,
-            video_processor_factory=lambda: InterviewProcessor(monitor),
-            media_stream_constraints={"video": True, "audio": True},
-            async_processing=True
-        )
-        camera_running = bool(webrtc_ctx.state.playing)
-        if camera_running:
-            st.success("Camera and microphone connection is active.")
-        else:
-            st.warning("Start the live camera above and allow both camera and microphone permissions.")
-        st.caption("Camera and microphone stay connected during the interview. Live transcription runs in your browser.")
-    else:
-        st.warning("Please provide consent before starting the interview camera and microphone.")
+    consent = st.checkbox(
+        "I consent to camera monitoring and microphone use for live speech "
+        "recognition during this interview."
+    )
+    st.caption(
+        "The system monitors face direction. Looking away is an indicator, "
+        "not proof of cheating."
+    )
 
-    # Questions are enabled only while the shared audio/video session is active.
-    show_questions_section(camera_running)
+    tab_interview, tab_results, tab_monitor, tab_report = st.tabs(
+        ["🎤 Interview", "📊 Results", "👁️ Monitoring", "📄 Report"]
+    )
 
-    # Monitoring report
-    st.divider()
-    st.header("Interview Monitoring Report")
+    # ---- interview tab: camera on the left, questions on the right
+    with tab_interview:
+        left, right = st.columns([1, 1.4], gap="large")
+
+        camera_running = False
+
+        with left:
+            st.subheader("Camera & Microphone")
+            if consent:
+                webrtc_ctx = webrtc_streamer(
+                    key="hire_bath_interview_av",
+                    mode=WebRtcMode.SENDRECV,
+                    rtc_configuration=RTC_CONFIGURATION,
+                    video_processor_factory=lambda: InterviewProcessor(monitor),
+                    media_stream_constraints={"video": True, "audio": True},
+                    async_processing=True
+                )
+                camera_running = bool(webrtc_ctx.state.playing)
+                if camera_running:
+                    st.markdown(_chip("● Connected", "ok"), unsafe_allow_html=True)
+                else:
+                    st.markdown(_chip("Waiting for camera", "wait"), unsafe_allow_html=True)
+                    st.caption("Press Start above and allow camera and microphone access.")
+            else:
+                st.warning("Please tick the consent box above to enable the camera.")
+
+        with right:
+            st.subheader("Interview Questions")
+            show_questions_section(camera_running, selected_job)
 
     events = monitor.get_events()
 
-    completed_events = [
-        event for event in events if event["finished"]
-    ]
+    with tab_results:
+        show_results_section(selected_job)
 
-    total_duration = sum(
-        event["duration"] for event in completed_events
-    )
+    with tab_monitor:
+        show_monitoring_section(events)
 
-    average_duration = (
-        total_duration / len(completed_events)
-        if completed_events else 0
-    )
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Looking Away Events",
-        len(events)
-    )
-
-    col2.metric(
-        "Total Away Time",
-        f"{total_duration:.1f} sec"
-    )
-
-    col3.metric(
-        "Average Duration",
-        f"{average_duration:.1f} sec"
-    )
-
-    if events:
-
-        report_data = []
-
-        for index, event in enumerate(events):
-
-            report_data.append({
-                "Event": index + 1,
-                "Date & Time": event["time"],
-                "Duration": (
-                    f"{event['duration']:.1f} sec"
-                    if event["finished"]
-                    else "Ongoing"
-                ),
-                "Status": (
-                    "Completed"
-                    if event["finished"]
-                    else "Ongoing"
-                )
-            })
-
-        st.dataframe(
-            pd.DataFrame(report_data),
-            use_container_width=True,
-            hide_index=True
-        )
-
-        st.subheader("Captured Screenshots")
-
-        for index, event in enumerate(events):
-
-            with st.expander(
-                f"Event {index + 1} - {event['time']}"
-            ):
-
-                st.write(
-                    "Duration: "
-                    + (
-                        f"{event['duration']:.1f} seconds"
-                        if event["finished"]
-                        else "Ongoing"
-                    )
-                )
-
-                st.image(
-                    event["image"],
-                    caption="Captured interview frame",
-                    width=450
-                )
-
-    else:
-
-        st.success(
-            "No looking-away events have been recorded."
-        )
-
-    # PDF REPORT
-    st.divider()
-    st.subheader("Download Final Interview Report")
-
-    selected_job = st.session_state.get(
-        "interview_selected_job",
-        list(QUESTION_BANK.keys())[0]
-    )
-
-    answers = st.session_state.get(
-        "interview_answers",
-        {}
-    ).get(selected_job, {})
-
-    pdf_bytes = create_pdf_report(
-        selected_job,
-        answers,
-        events
-    )
-
-    st.download_button(
-        label="Download Interview Report (PDF)",
-        data=pdf_bytes,
-        file_name="HIRE_BATH_Interview_Report.pdf",
-        mime="application/pdf"
-    )
-
-    st.caption(
-        "The report and screenshots are temporarily stored in "
-        "application memory during this session."
-    )
+    with tab_report:
+        show_report_section(selected_job, events)
