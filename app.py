@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import re
 from urllib.parse import quote_plus
+from html import escape
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -18,18 +19,80 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-.stApp {
-    background-color: #f5f7fb;
+.stApp { background-color: #f5f7fb; }
+[data-testid="stSidebar"] { background-color: #172554; }
+[data-testid="stSidebar"] * { color: white !important; }
+h1, h2, h3 { color: #172554; }
+footer { visibility: hidden; }
+.block-container { padding-top: 2rem; max-width: 1200px; }
+
+/* page header */
+.page-header {
+    background: linear-gradient(135deg, #172554 0%, #1d4ed8 100%);
+    border-radius: 16px; padding: 1.8rem 2.2rem; margin-bottom: 1.4rem;
 }
-[data-testid="stSidebar"] {
-    background-color: #172554;
+.page-header h1 { color: #ffffff; margin: 0 0 .35rem 0; font-size: 2rem; }
+.page-header p  { color: #dbeafe; margin: 0; font-size: 1rem; line-height: 1.6; }
+
+/* bordered containers become cards */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
 }
-[data-testid="stSidebar"] * {
-    color: white !important;
+
+/* buttons */
+.stButton > button[kind="primary"] {
+    background: #1d4ed8; border: none; border-radius: 10px; font-weight: 600;
 }
-h1, h2, h3 {
-    color: #172554;
+.stButton > button[kind="primary"]:hover { background: #1e40af; }
+.stButton > button { border-radius: 10px; }
+
+/* tabs */
+button[data-baseweb="tab"] { font-weight: 600; }
+
+/* metric cards */
+.mcard {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 1.1rem 1.3rem; box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
 }
+.mlabel { color: #64748b; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+.mvalue { color: #172554; font-size: 2.1rem; font-weight: 700; line-height: 1.2; margin: .2rem 0 .6rem 0; }
+.mbar { background: #e2e8f0; border-radius: 999px; height: 8px; overflow: hidden; }
+.mbar > div { height: 100%; border-radius: 999px; }
+
+/* skill chips */
+.chip {
+    display: inline-block; padding: .3rem .8rem; border-radius: 999px;
+    font-size: .88rem; font-weight: 600; margin: 0 .4rem .5rem 0;
+}
+.chip.ok   { background: #dcfce7; color: #166534; }
+.chip.miss { background: #fee2e2; color: #991b1b; }
+.muted { color: #94a3b8; }
+.section-label { color: #172554; font-weight: 700; font-size: 1.05rem; margin-bottom: .6rem; }
+.result-title { color: #475569; margin: 1.4rem 0 .8rem 0; font-size: 1.05rem; }
+/* sidebar branding */
+.brand { padding: .4rem .2rem 1.2rem .2rem; border-bottom: 1px solid rgba(255,255,255,.15); margin-bottom: 1rem; }
+.brand-name { font-size: 1.45rem; font-weight: 800; letter-spacing: .03em; }
+.brand-sub  { font-size: .85rem; opacity: .75; margin-top: .15rem; }
+.side-foot  { position: fixed; bottom: 1.2rem; font-size: .78rem; opacity: .6; line-height: 1.5; }
+[data-testid="stSidebar"] [role="radiogroup"] label {
+    padding: .55rem .8rem; border-radius: 10px; width: 100%;
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: rgba(255,255,255,.1); }
+
+/* home page */
+.hp-card {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 1.4rem 1.5rem; height: 100%; box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+}
+.hp-card h3 { margin: 0 0 .5rem 0; font-size: 1.15rem; }
+.hp-card p  { color: #475569; margin: 0; line-height: 1.6; font-size: .95rem; }
+.step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2rem; height: 2rem; border-radius: 50%; background: #1d4ed8;
+    color: #ffffff; font-weight: 700; margin-bottom: .6rem;
+}
+.hp-footer { text-align: center; color: #94a3b8; font-size: .85rem; margin-top: 3rem; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -38,11 +101,29 @@ h1, h2, h3 {
 # Navigation
 # -----------------------------
 
-st.sidebar.title("💼 HIRE PATH")
+st.sidebar.markdown("""
+<div class="brand">
+    <div class="brand-name">💼 HIRE PATH</div>
+    <div class="brand-sub">Smart Job Matching</div>
+</div>
+""", unsafe_allow_html=True)
+
+NAV_LABELS = {
+    "Home": "🏠  Home",
+    "CV Analysis": "📄  CV Analysis",
+    "AI Mock Interview": "🎤  AI Mock Interview",
+}
 
 page = st.sidebar.radio(
     "Navigation",
-    ["Home", "CV Analysis", "AI Mock Interview"]
+    list(NAV_LABELS.keys()),
+    format_func=lambda key: NAV_LABELS[key],
+    label_visibility="collapsed"
+)
+
+st.sidebar.markdown(
+    '<div class="side-foot">Graduation Project<br>El Shorouk Academy</div>',
+    unsafe_allow_html=True
 )
 
 
@@ -307,52 +388,194 @@ def show_learning_plan(missing, selected_job):
     )
 
 
+
+# -----------------------------
+# CV Results Renderer
+# -----------------------------
+
+def score_color(value):
+    if value >= 70:
+        return "#16a34a"
+    if value >= 40:
+        return "#d97706"
+    return "#dc2626"
+
+
+def metric_card(label, value_text, pct=None):
+    bar = ""
+    if pct is not None:
+        pct = max(0, min(100, pct))
+        bar = (
+            f'<div class="mbar"><div style="width:{pct:.0f}%;'
+            f'background:{score_color(pct)}"></div></div>'
+        )
+    return (
+        f'<div class="mcard"><div class="mlabel">{label}</div>'
+        f'<div class="mvalue">{value_text}</div>{bar}</div>'
+    )
+
+
+def chips(items, kind):
+    if not items:
+        return '<span class="muted">None</span>'
+    return "".join(
+        f'<span class="chip {kind}">{escape(item)}</span>' for item in items
+    )
+
+
+def render_cv_results(r):
+
+    st.markdown(
+        f'<div class="result-title">Results for <b>{escape(r["job"])}</b></div>',
+        unsafe_allow_html=True
+    )
+
+    col1, col2, col3 = st.columns(3, gap="medium")
+    col1.markdown(
+        metric_card("Job Similarity", f'{r["similarity"]:.1f}%', r["similarity"]),
+        unsafe_allow_html=True
+    )
+    col2.markdown(
+        metric_card("Skills Match", f'{r["match_pct"]:.1f}%', r["match_pct"]),
+        unsafe_allow_html=True
+    )
+    col3.markdown(
+        metric_card(
+            "Matched Skills",
+            f'{len(r["matched"])}/{r["total"]}',
+            r["match_pct"]
+        ),
+        unsafe_allow_html=True
+    )
+
+    st.write("")
+
+    tab_overview, tab_plan, tab_ats = st.tabs(
+        ["📊 Overview", "📚 Learning Plan", "🤖 ATS Report"]
+    )
+
+    with tab_overview:
+        left, right = st.columns(2, gap="medium")
+
+        with left:
+            with st.container(border=True):
+                st.markdown(
+                    '<div class="section-label">✅ Matched Skills</div>',
+                    unsafe_allow_html=True
+                )
+                st.markdown(chips(r["matched"], "ok"), unsafe_allow_html=True)
+
+        with right:
+            with st.container(border=True):
+                st.markdown(
+                    '<div class="section-label">❌ Missing Skills</div>',
+                    unsafe_allow_html=True
+                )
+                if r["missing"]:
+                    st.markdown(chips(r["missing"], "miss"), unsafe_allow_html=True)
+                else:
+                    st.success("You have all the required skills!")
+
+        with st.expander("View detailed skills table"):
+            st.dataframe(
+                pd.DataFrame({
+                    "Skill": jobs[r["job"]],
+                    "Status": [
+                        "Matched" if skill in r["matched"] else "Missing"
+                        for skill in jobs[r["job"]]
+                    ]
+                }),
+                use_container_width=True,
+                hide_index=True
+            )
+
+    with tab_plan:
+        show_learning_plan(r["missing"], r["job"])
+
+    with tab_ats:
+        render_ats_report(r["ats"])
+
+
 # -----------------------------
 # Home Page
 # -----------------------------
 
 if page == "Home":
 
-    st.title("💼 Welcome to HIRE PATH")
+    st.markdown("""
+    <div class="page-header" style="padding: 2.6rem 2.6rem;">
+        <h1 style="font-size: 2.6rem;">💼 HIRE PATH</h1>
+        <p style="font-size: 1.15rem;">AI-powered CV analysis, skill-gap detection and
+        mock interviews, built to help students and fresh graduates
+        get job-ready.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.subheader(
-        "AI-Powered Smart Job Matching & Skill Gap Analysis"
-    )
+    st.markdown("### What you can do")
 
-    st.write("""
-    HIRE PATH is an intelligent platform designed to help
-    students and fresh graduates connect with the job market.
-
-    The platform analyzes CVs, identifies missing skills,
-    recommends suitable career paths, and provides an
-    AI-powered mock interview experience.
-    """)
-
-    st.divider()
-
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3 = st.columns(3, gap="medium")
 
     with col1:
-        st.subheader("📄 CV Analysis")
-        st.write(
-            "Analyze your CV and discover your strengths."
-        )
+        st.markdown("""
+        <div class="hp-card">
+            <h3>📄 CV Analysis</h3>
+            <p>Check how well your CV matches your target role, see your
+            matched and missing skills, and get an ATS review.</p>
+        </div>
+        """, unsafe_allow_html=True)
 
     with col2:
-        st.subheader("🎯 Job Matching")
-        st.write(
-            "Find suitable jobs based on your skills."
-        )
+        st.markdown("""
+        <div class="hp-card">
+            <h3>📚 Learning Plan</h3>
+            <p>Get a prioritized plan for every missing skill, with
+            courses, project ideas and time estimates.</p>
+        </div>
+        """, unsafe_allow_html=True)
 
     with col3:
-        st.subheader("🎤 AI Mock Interview")
-        st.write(
-            "Practice interviews and improve your performance."
-        )
+        st.markdown("""
+        <div class="hp-card">
+            <h3>🎤 AI Mock Interview</h3>
+            <p>Answer role-specific questions by voice, get scored
+            feedback and download your interview report.</p>
+        </div>
+        """, unsafe_allow_html=True)
 
-    st.info(
-        "Choose a page from the sidebar to get started."
-    )
+    st.write("")
+    st.markdown("### How it works")
+
+    s1, s2, s3 = st.columns(3, gap="medium")
+
+    with s1:
+        st.markdown("""
+        <div class="hp-card">
+            <div class="step-num">1</div>
+            <h3>Upload your CV</h3>
+            <p>Upload your CV as a PDF and choose the job you want.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with s2:
+        st.markdown("""
+        <div class="hp-card">
+            <div class="step-num">2</div>
+            <h3>Review your results</h3>
+            <p>See your match score, skill gaps and ATS recommendations.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with s3:
+        st.markdown("""
+        <div class="hp-card">
+            <div class="step-num">3</div>
+            <h3>Learn and practice</h3>
+            <p>Follow your learning plan, then practice in a mock interview.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.write("")
+    st.info("Choose a page from the sidebar to get started.")
 
 
 # -----------------------------
@@ -361,23 +584,36 @@ if page == "Home":
 
 elif page == "CV Analysis":
 
-    st.title("📄 CV Analysis & Smart Job Matching")
+    st.markdown("""
+    <div class="page-header">
+        <h1>📄 CV Analysis</h1>
+        <p>Upload your CV, choose your target role, and get a match score,
+        skill gaps, a learning plan and an ATS review.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.write(
-        "Upload your CV and select your target job to analyze your skills."
-    )
+    with st.container(border=True):
+        col_upload, col_job = st.columns([1.4, 1], gap="large")
 
-    uploaded = st.file_uploader(
-        "Upload your CV (PDF)",
-        type=["pdf"]
-    )
+        with col_upload:
+            uploaded = st.file_uploader(
+                "Upload your CV (PDF)",
+                type=["pdf"]
+            )
 
-    selected_job = st.selectbox(
-        "Select Target Job",
-        list(jobs.keys())
-    )
+        with col_job:
+            selected_job = st.selectbox(
+                "Target job",
+                list(jobs.keys())
+            )
+            st.write("")
+            analyze_clicked = st.button(
+                "Analyze CV",
+                type="primary",
+                use_container_width=True
+            )
 
-    if st.button("Analyze CV", type="primary"):
+    if analyze_clicked:
 
         if uploaded is None:
             st.warning("Please upload your CV first.")
@@ -389,114 +625,56 @@ elif page == "CV Analysis":
                     cv_text = extract_text_from_pdf(uploaded)
 
                     if not cv_text.strip():
-                        st.error(
-                            "Could not extract text from this PDF."
-                        )
-                        st.stop()
+                        st.error("Could not extract text from this PDF.")
 
-                    model = load_model()
-
-                    job_description = (
-                        selected_job + " " +
-                        " ".join(jobs[selected_job])
-                    )
-
-                    embeddings = model.encode([
-                        cv_text,
-                        job_description
-                    ])
-
-                    similarity = cosine_similarity(
-                        [embeddings[0]],
-                        [embeddings[1]]
-                    )[0][0]
-
-                    matched, missing = analyze_gaps(
-                        cv_text,
-                        selected_job
-                    )
-
-                    total_skills = len(jobs[selected_job])
-
-                    match_percentage = (
-                        len(matched) / total_skills
-                    ) * 100
-
-                    st.success("CV Analysis Completed!")
-
-                    st.divider()
-
-                    col1, col2, col3 = st.columns(3)
-
-                    with col1:
-                        st.metric(
-                            "Job Similarity",
-                            f"{similarity * 100:.1f}%"
-                        )
-
-                    with col2:
-                        st.metric(
-                            "Skills Match",
-                            f"{match_percentage:.1f}%"
-                        )
-
-                    with col3:
-                        st.metric(
-                            "Matched Skills",
-                            f"{len(matched)}/{total_skills}"
-                        )
-
-                    st.subheader("✅ Matched Skills")
-
-                    if matched:
-                        st.write(", ".join(matched))
                     else:
-                        st.write("No matching skills found.")
+                        model = load_model()
 
-                    st.subheader("❌ Missing Skills")
-
-                    if missing:
-                        st.write(", ".join(missing))
-                    else:
-                        st.success(
-                            "You have all the required skills!"
+                        job_description = (
+                            selected_job + " " +
+                            " ".join(jobs[selected_job])
                         )
 
-                    st.subheader("📊 Skills Analysis")
+                        embeddings = model.encode([
+                            cv_text,
+                            job_description
+                        ])
 
-                    skills_data = pd.DataFrame({
-                        "Skill": jobs[selected_job],
-                        "Status": [
-                            "Matched" if skill in matched
-                            else "Missing"
-                            for skill in jobs[selected_job]
-                        ]
-                    })
+                        similarity = float(cosine_similarity(
+                            [embeddings[0]],
+                            [embeddings[1]]
+                        )[0][0]) * 100
 
-                    st.dataframe(
-                        skills_data,
-                        use_container_width=True,
-                        hide_index=True
-                    )
+                        matched, missing = analyze_gaps(
+                            cv_text,
+                            selected_job
+                        )
 
-                    st.subheader("📚 Learning Plan for Your Missing Skills")
+                        total_skills = len(jobs[selected_job])
 
-                    show_learning_plan(missing, selected_job)
-
-                    st.divider()
-
-                    st.subheader("🤖 ATS Resume Analysis")
-
-                    ats_result = run_ats_check(
-                        uploaded.getvalue()
-                    )
-
-                    render_ats_report(ats_result)
+                        st.session_state["cv_result"] = {
+                            "job": selected_job,
+                            "similarity": similarity,
+                            "matched": matched,
+                            "missing": missing,
+                            "total": total_skills,
+                            "match_pct": len(matched) / total_skills * 100,
+                            "ats": run_ats_check(uploaded.getvalue()),
+                        }
 
                 except Exception as e:
                     st.error(
                         f"An error occurred during analysis: {e}"
                     )
+
+    cv_result = st.session_state.get("cv_result")
+
+    if cv_result:
+        render_cv_results(cv_result)
+    else:
+        st.info(
+            "Upload your CV and press Analyze CV to see your results."
+        )
 
 
 # -----------------------------
@@ -506,3 +684,14 @@ elif page == "CV Analysis":
 elif page == "AI Mock Interview":
 
     show_interview_page()
+
+
+# -----------------------------
+# Footer
+# -----------------------------
+
+st.markdown(
+    '<div class="hp-footer">HIRE PATH · Graduation Project · '
+    'El Shorouk Academy</div>',
+    unsafe_allow_html=True
+)
